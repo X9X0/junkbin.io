@@ -602,6 +602,9 @@ PRODUCT_CATEGORIES = [
     # Specialized
     ('medical', 'Medical Device'),
     ('industrial', 'Industrial Equipment'),
+    ('generator', 'Generator/Genset'),
+    ('transfer_switch', 'Transfer Switch'),
+    ('engine', 'Engine'),
     ('test_equipment', 'Test Equipment'),
     ('radio', 'Radio/Transceiver'),
     ('drone', 'Drone/UAV'),
