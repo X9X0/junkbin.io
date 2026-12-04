@@ -252,16 +252,16 @@ class SchematicAdmin(admin.ModelAdmin):
     """
 
     list_display = [
-        'title', 'product', 'schematic_type', 'source_type',
+        'title', 'product', 'brand', 'schematic_type', 'source_type',
         'file_type', 'download_count', 'is_approved',
         'uploaded_by', 'uploaded_at'
     ]
     list_filter = [
         'schematic_type', 'source_type', 'is_approved',
-        'file_type', 'uploaded_at'
+        'file_type', 'uploaded_at', 'brand'
     ]
     search_fields = [
-        'title', 'description', 'product__manufacturer',
+        'title', 'description', 'brand', 'product__manufacturer',
         'product__model_number', 'source_notes'
     ]
     readonly_fields = [

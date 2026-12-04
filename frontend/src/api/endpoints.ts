@@ -502,6 +502,12 @@ export const schematics = {
     return response.data;
   },
 
+  /** the makers the library holds documents for, most documents first */
+  brands: async (): Promise<{ brand: string; count: number }[]> => {
+    const response = await api.get('/schematics/brands/');
+    return response.data;
+  },
+
   get: async (id: string): Promise<Schematic> => {
     const response = await api.get(`/schematics/${id}/`);
     return response.data;

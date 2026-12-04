@@ -24,6 +24,7 @@ from django.core import serializers
 from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Q
 
 from apps.components.models import Component, ComponentDatasheet, ProductComponent
 from apps.products.models import Firmware, ImportReview, Product, ProductImage, ProductLink, Schematic
@@ -59,7 +60,7 @@ class Command(BaseCommand):
             'components.Component': Component.objects.filter(created_at__gte=since),
             'products.Product': imported,
             'products.ProductImage': ProductImage.objects.filter(product__in=imported),
-            'products.Schematic': Schematic.objects.filter(product__in=imported),
+            'products.Schematic': Schematic.objects.filter(Q(product__in=imported) | Q(product__isnull=True)),
             'products.Firmware': Firmware.objects.filter(product__in=imported),
             'components.ComponentDatasheet': ComponentDatasheet.objects.filter(uploaded_at__gte=since),
             'components.ProductComponent': ProductComponent.objects.filter(product__in=imported),

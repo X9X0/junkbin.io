@@ -298,7 +298,7 @@ export default function Search() {
                       {data.schematics.map((schematic) => (
                         <Link
                           key={schematic.id}
-                          to={`/products/${schematic.product.id}`}
+                          to={schematic.product ? `/products/${schematic.product.id}` : `/schematics?brand=${encodeURIComponent(schematic.brand || '')}`}
                           className="card-cyber p-4 flex items-center gap-4 hover:border-cyber-green/50 transition-all group"
                         >
                           <div className="w-16 h-16 bg-cyber-black flex items-center justify-center flex-shrink-0 border border-cyber-green/30">

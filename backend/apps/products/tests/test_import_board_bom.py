@@ -486,3 +486,32 @@ def test_a_new_part_without_a_package_gets_the_mounting_its_board_implies(tmp_pa
     call_command('import_board_bom', str(_write(tmp_path, bundle)), stdout=StringIO())
     assert Component.objects.get(part_number='RES 100K 1/2W').package_type == 'Axial'
     assert Component.objects.get(part_number='CAP 22uF 450V').package_type == ''
+
+
+def test_library_bundle_files_documents_under_the_brand_alone(tmp_path, settings, user_factory):
+    """A maker's literature that names no one product: documents with no product and the brand set."""
+    import hashlib
+    from apps.products.models import Product, Schematic
+    settings.MEDIA_ROOT = str(tmp_path / 'media')
+    user_factory(is_superuser=True, is_staff=True)
+    folder = tmp_path / 'Kohler'
+    (folder / 'docs').mkdir(parents=True)
+    (folder / 'docs' / 'TT-1234.pdf').write_bytes(b'%PDF-1.4 bulletin')
+    bundle = {
+        'bundle_version': 1, 'source_tag': 'generator-info-library:Kohler', 'library': True,
+        'product': {'manufacturer': 'Kohler'}, 'components': [],
+        'documents': [{'file': 'docs/TT-1234.pdf', 'md5': hashlib.md5(b'%PDF-1.4 bulletin').hexdigest(),
+                       'schematic_type': 'other', 'title': 'TT-1234 Controller firmware update',
+                       'description': 'Service bulletin for the whole line', 'source_type': 'official',
+                       'source_url': 'https://generator-info.com/Kohler/TT-1234.pdf', 'source_notes': 'generator-info.com'}],
+    }
+    (folder / 'bundle.json').write_text(json.dumps(bundle))
+    out = _run(folder)
+    assert 'documents added 1' in out and 'libraries 1' in out
+    assert Product.objects.count() == 0
+    doc = Schematic.objects.get()
+    assert doc.product is None and doc.brand == 'Kohler' and not doc.is_approved and doc.version == ''
+    assert doc.file.name.startswith('schematics/library/kohler/')
+    assert doc.page_path == '/schematics?brand=Kohler'
+    assert 'documents kept 1' in _run(folder)
+    assert Schematic.objects.count() == 1

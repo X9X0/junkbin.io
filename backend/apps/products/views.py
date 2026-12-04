@@ -1193,15 +1193,27 @@ class SchematicViewSet(viewsets.ModelViewSet):
 
     queryset = Schematic.objects.select_related('product', 'uploaded_by')
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields = ['schematic_type', 'source_type', 'is_approved', 'product', 'uploaded_by']
-    search_fields = ['title', 'description', 'product__manufacturer', 'product__model_number']
-    ordering_fields = ['uploaded_at', 'download_count']
+    filterset_fields = ['schematic_type', 'source_type', 'is_approved', 'product', 'uploaded_by', 'brand']
+    search_fields = ['title', 'description', 'brand', 'product__manufacturer', 'product__model_number']
+    ordering_fields = ['uploaded_at', 'download_count', 'title']
     ordering = ['-uploaded_at']
 
     def get_serializer_class(self):
         if self.action in ['create', 'update', 'partial_update']:
             return SchematicUploadSerializer
         return SchematicSerializer
+
+    @action(detail=False, methods=['get'])
+    def brands(self, request):
+        """The makers the library holds documents for, with counts: the brand filter's choices.
+        Cached ten minutes; the list changes only when imports land."""
+        from django.core.cache import cache
+        key = 'schematic-brands:' + ('staff' if request.user.is_staff or getattr(request.user, 'is_moderator', False) else 'public')
+        rows = cache.get(key)
+        if rows is None:
+            rows = list(self.get_queryset().exclude(brand='').values('brand').annotate(count=models.Count('id')).order_by('-count', 'brand'))
+            cache.set(key, rows, 600)
+        return Response(rows)
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -1289,7 +1301,7 @@ class SchematicViewSet(viewsets.ModelViewSet):
 
         try:
             rows, exact = self._scan(request, schematic, 'manual',
-                                     lambda: manual_candidates(schematic.file, schematic.product.manufacturer))
+                                     lambda: manual_candidates(schematic.file, schematic.brand or (schematic.product.manufacturer if schematic.product_id else '')))
             candidates = attach_matches(rows, exact)       # matches change as the catalog grows: never cached
         except exceptions.Throttled:
             raise
@@ -1417,10 +1429,10 @@ class SchematicViewSet(viewsets.ModelViewSet):
             schematic.uploaded_by.increment_contribution()
             notify_contribution_reviewed.delay(
                 str(schematic.uploaded_by.pk), 'Schematic', schematic.title,
-                f'{settings.FRONTEND_URL}/products/{schematic.product_id}', True, reviewer_id=str(request.user.pk),
+                f'{settings.FRONTEND_URL}{schematic.page_path}', True, reviewer_id=str(request.user.pk),
             )
             _notify_content_review(schematic.uploaded_by, f'Your schematic "{schematic.title}"',
-                                    f'/products/{schematic.product.slug}', approved=True, actor=request.user)
+                                    schematic.page_path, approved=True, actor=request.user)
 
         return Response({'detail': 'Schematic approved.'})
 
@@ -1431,7 +1443,7 @@ class SchematicViewSet(viewsets.ModelViewSet):
         schematic = self.get_object()
         if not schematic.is_approved:
             return Response({'detail': 'Schematic is not approved.'}, status=status.HTTP_400_BAD_REQUEST)
-        undo_approval(schematic, schematic.uploaded_by, f'Your schematic "{schematic.title}"', f'/products/{schematic.product.slug}', request)
+        undo_approval(schematic, schematic.uploaded_by, f'Your schematic "{schematic.title}"', schematic.page_path, request)
         return Response({'detail': 'Schematic moved back to the queue.'})
 
     @action(detail=True, methods=['post'])

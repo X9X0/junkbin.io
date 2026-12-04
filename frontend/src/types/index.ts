@@ -295,7 +295,12 @@ export interface ProductComponent {
 // Schematic types
 export interface Schematic {
   id: string;
-  product?: string;
+  product?: string | null;
+  /** 'Kohler 20RESA' for a product's document; null for one in a brand's library */
+  product_name?: string | null;
+  product_slug?: string | null;
+  /** the maker; the only owner of a library document */
+  brand?: string;
   schematic_type: string;
   schematic_type_display?: string;
   title: string;
