@@ -88,12 +88,20 @@ export default function Schematics() {
   const search = searchParams.get('search') || '';
   const schematicType = searchParams.get('schematic_type') || '';
   const sourceType = searchParams.get('source_type') || '';
+  const brand = searchParams.get('brand') || '';
   const ordering = searchParams.get('ordering') || '-download_count';
   const page = parseInt(searchParams.get('page') || '1', 10);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['schematics', { search, schematic_type: schematicType, source_type: sourceType, ordering, page }],
-    queryFn: () => schematics.list({ search, schematic_type: schematicType, source_type: sourceType, ordering, page }),
+    queryKey: ['schematics', { search, schematic_type: schematicType, source_type: sourceType, brand, ordering, page }],
+    queryFn: () => schematics.list({ search, schematic_type: schematicType, source_type: sourceType, brand, ordering, page }),
+  });
+
+  // the makers with documents, for the brand filter (a document in a brand's library has no product)
+  const { data: brands } = useQuery({
+    queryKey: ['schematicBrands'],
+    queryFn: () => schematics.brands(),
+    staleTime: 10 * 60 * 1000,
   });
 
   const pageSize = 20;
@@ -258,6 +266,26 @@ export default function Schematics() {
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 pointer-events-none" />
             </div>
 
+            {/* Brand */}
+            <div className="relative">
+              <select
+                value={brand}
+                onChange={(e) => updateFilter('brand', e.target.value)}
+                className="input-cyber appearance-none pr-10 w-full lg:w-48"
+              >
+                <option value="">{t('schematics.all_brands')}</option>
+                {brand && !(brands || []).some((b) => b.brand === brand) && (
+                  <option value={brand}>{brand}</option>
+                )}
+                {(brands || []).map((b) => (
+                  <option key={b.brand} value={b.brand}>
+                    {b.brand} ({b.count})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 pointer-events-none" />
+            </div>
+
             {/* Source Type */}
             <div className="relative">
               <select
@@ -395,6 +423,20 @@ export default function Schematics() {
                     {schematic.title}
                   </h3>
 
+                  {(schematic.product_name || schematic.brand) && (
+                    <div className="text-xs font-mono text-gray-400 mb-1">
+                      {schematic.product_name ? (
+                        <Link to={`/products/${schematic.product_slug || schematic.product}`} className="hover:text-cyber-cyan">
+                          {schematic.product_name}
+                        </Link>
+                      ) : (
+                        <button onClick={() => updateFilter('brand', schematic.brand || '')} className="hover:text-cyber-cyan">
+                          {schematic.brand} · {t('schematics.library_label')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {schematic.version && (
                     <div className="text-xs text-gray-500 font-mono mb-2">
                       Version: {schematic.version}
@@ -442,13 +484,15 @@ export default function Schematics() {
                         {t('schematics.source_label')}
                       </a>
                     )}
-                    <Link
-                      to={`/products/${schematic.product}`}
-                      className="text-xs font-mono text-gray-500 hover:text-cyber-cyan transition-colors flex items-center gap-1"
-                    >
-                      <Cpu className="h-3.5 w-3.5" />
-                      {t('schematics.product_label')}
-                    </Link>
+                    {schematic.product && (
+                      <Link
+                        to={`/products/${schematic.product_slug || schematic.product}`}
+                        className="text-xs font-mono text-gray-500 hover:text-cyber-cyan transition-colors flex items-center gap-1"
+                      >
+                        <Cpu className="h-3.5 w-3.5" />
+                        {t('schematics.product_label')}
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

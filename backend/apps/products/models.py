@@ -487,10 +487,13 @@ class ProductImage(models.Model):
 
 
 def schematic_file_path(instance, filename):
-    """Generate upload path for schematic files."""
+    """Generate upload path for schematic files: under the product, or under library/<brand> for a document
+    that belongs to a brand's library rather than to one product."""
     ext = filename.split('.')[-1]
     new_filename = f'{uuid.uuid4().hex}.{ext}'
-    return f'schematics/{instance.product.id}/{new_filename}'
+    if instance.product_id:
+        return f'schematics/{instance.product_id}/{new_filename}'
+    return f'schematics/library/{slugify(instance.brand) or "unknown"}/{new_filename}'
 
 
 def alternate_image_path(instance, filename):
@@ -600,7 +603,17 @@ class Schematic(models.Model):
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,
-        related_name='schematics'
+        related_name='schematics',
+        null=True,
+        blank=True,
+        help_text=_("The product this document is for; empty for a document in a brand's library "
+                    "(a bulletin for a whole line, a training guide)")
+    )
+    brand = models.CharField(
+        max_length=100,
+        blank=True,
+        db_index=True,
+        help_text=_('The maker: filled from the product when there is one, the only owner otherwise')
     )
 
     # File
@@ -703,7 +716,15 @@ class Schematic(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.product} - {self.title}'
+        return f'{self.product or self.brand} - {self.title}'
+
+    @property
+    def page_path(self):
+        """Where the site shows this document: its product's page, or the library filtered to its brand."""
+        if self.product_id:
+            return f'/products/{self.product.slug}'
+        from urllib.parse import quote
+        return f'/schematics?brand={quote(self.brand)}'
 
     def save(self, *args, **kwargs):
         # Auto-populate file info
@@ -715,6 +736,8 @@ class Schematic(models.Model):
                     self.file_size = self.file.size
                 except Exception:
                     pass
+        if self.product_id and not self.brand:
+            self.brand = self.product.manufacturer
         super().save(*args, **kwargs)
 
     def increment_download_count(self):

@@ -190,3 +190,21 @@ def test_retire_links_drops_unapproved_links_the_export_no_longer_carries(site, 
     call_command('load_content', str(out), retire_links=['norway-board-links'])
     assert not ProductLink.objects.filter(pk=stale.pk).exists()
     assert ProductLink.objects.filter(pk__in=[kept.pk, foreign.pk]).count() == 2
+
+
+def test_a_brand_library_document_travels_without_a_product(site, tmp_path, user_factory):
+    """A document filed under a brand alone (no product) is exported and loaded as such."""
+    from io import StringIO
+    from django.contrib.auth import get_user_model
+    importer = get_user_model().objects.get(username='importer')
+    doc = Schematic.objects.create(brand='Kohler', title='TT-1234 Controller firmware update', uploaded_by=importer,
+                                   file=SimpleUploadedFile('tt1234.pdf', b'%PDF-1.4 bulletin'), source_type='official',
+                                   source_notes='[generator-info-library:Kohler] generator-info.com md5:abc')
+    _made(doc)
+    out = _export(tmp_path)
+    _as_other_site(site)
+    doc.delete()
+    assert Schematic.objects.filter(brand='Kohler').count() == 0
+    call_command('load_content', str(out), stdout=StringIO())
+    loaded = Schematic.objects.get(brand='Kohler')
+    assert loaded.product is None and loaded.title == 'TT-1234 Controller firmware update'

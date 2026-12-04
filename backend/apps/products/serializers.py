@@ -435,11 +435,13 @@ class SchematicSerializer(serializers.ModelSerializer):
         read_only=True
     )
     file_url = serializers.SerializerMethodField()
+    product_name = serializers.SerializerMethodField()
+    product_slug = serializers.CharField(source='product.slug', read_only=True, default=None)
 
     class Meta:
         model = Schematic
         fields = [
-            'id', 'product', 'schematic_type', 'schematic_type_display',
+            'id', 'product', 'product_name', 'product_slug', 'brand', 'schematic_type', 'schematic_type_display',
             'title', 'description', 'version', 'page_count',
             'file', 'file_url', 'file_type', 'file_size',
             'source_type', 'source_type_display', 'source_url', 'source_notes',
@@ -447,9 +449,15 @@ class SchematicSerializer(serializers.ModelSerializer):
             'uploaded_by', 'uploaded_at', 'is_approved'
         ]
         read_only_fields = [
-            'id', 'product', 'file_type', 'file_size', 'download_count',
+            'id', 'product', 'product_name', 'product_slug', 'brand', 'file_type', 'file_size', 'download_count',
             'uploaded_by', 'uploaded_at', 'is_approved'
         ]
+
+    def get_product_name(self, obj):
+        """'Kohler 20RESA' for a product's document; None for a document in a brand's library."""
+        if obj.product_id and obj.product:
+            return f'{obj.product.manufacturer} {obj.product.model_number}'.strip()
+        return None
 
     def get_file_url(self, obj):
         if obj.file:

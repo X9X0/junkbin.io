@@ -387,7 +387,9 @@
       "source_fcc": "FCC Filing",
       "source_leaked": "Leaked Document",
       "source_unknown": "Unknown Source"
-    }
+    },
+    "all_brands": "All brands",
+    "library_label": "brand library"
   },
   "firmware": {
     "upload": {

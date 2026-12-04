@@ -36,6 +36,10 @@ document gives one, e.g. "official" for a maker's own drawings). A file whose md
 already on the product is not uploaded again; documents this import added
 earlier that are no longer in the bundle are removed.
 
+With "library": true, the bundle has no product: its "product" gives only the "manufacturer", and
+its documents go into that brand's library (Schematic rows without a product, brand set) under the
+bundle's tag - a maker's bulletins, training guides and drawings that name no single model.
+
 With "attach_to_existing": true, a bundle whose product already exists under
 another owner adds its documents to that product and changes nothing else.
 With "add_components_to_existing": true, such a bundle adds its components to
@@ -204,6 +208,12 @@ class Command(BaseCommand):
         result = {'products_created': 0, 'products_updated': 0, 'products_skipped': 0,
                   'components_created': 0, 'placements': 0, 'cross_refs': 0,
                   'documents_added': 0, 'documents_kept': 0, 'documents_removed': 0}
+        if bundle.get('library'):
+            # a maker's literature that names no one product (a bulletin for a whole line, a training guide):
+            # documents under the brand alone, no product made or touched
+            result['libraries'] = 1
+            self.import_documents(bundle, None, user, folder, dry_run, result, brand=p['manufacturer'])
+            return result
         product = self.find_product(bundle)
         if product is None:
             existing = self.existing_product(bundle)
@@ -620,12 +630,15 @@ class Command(BaseCommand):
         return ' '.join([*family, *models])[:100]
 
     @staticmethod
-    def import_documents(bundle, product, user, folder, dry_run, result):
+    def import_documents(bundle, product, user, folder, dry_run, result, brand=None):
+        """The bundle's documents on the product - or, with no product, in the brand's library (Schematic rows
+        with product None and the brand set)."""
         tag = bundle['source_tag']
         wanted = {d['md5'] for d in bundle.get('documents', [])}
-        ours = product.schematics.filter(source_notes__startswith=f'[{tag}]')
+        owned = product.schematics.all() if product else Schematic.objects.filter(product__isnull=True, brand=brand)
+        ours = owned.filter(source_notes__startswith=f'[{tag}]')
         have = {}
-        for sch in product.schematics.all():
+        for sch in owned:
             marker = sch.source_notes.rsplit('md5:', 1)
             if len(marker) == 2:
                 have[marker[1].strip()] = sch
@@ -654,10 +667,10 @@ class Command(BaseCommand):
                 continue            # nothing written to storage on a dry run
             with path.open('rb') as fh:
                 have[doc['md5']] = Schematic.objects.create(      # a file listed twice is added once
-                    product=product, file=File(fh, name=path.name),
+                    product=product, brand=brand or product.manufacturer, file=File(fh, name=path.name),
                     schematic_type=doc.get('schematic_type') or Schematic.SchematicType.OTHER,
                     title=clean_title(doc['title'])[:300], description=clean_text(doc.get('description', '')),
-                    version=product.revision,
+                    version=product.revision if product else '',
                     source_type=doc.get('source_type') or Schematic.SourceType.LEAKED,
                     source_url=doc.get('source_url', ''),
                     source_notes=f"[{tag}] {doc.get('source_notes', '')} md5:{doc['md5']}",

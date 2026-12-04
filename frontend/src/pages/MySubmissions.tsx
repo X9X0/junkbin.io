@@ -198,7 +198,7 @@ function SchematicsList({ items }: { items: Schematic[] }) {
       {items.map((schematic) => (
         <Link
           key={schematic.id}
-          to={`/products/${schematic.product}`}
+          to={schematic.product ? `/products/${schematic.product}` : `/schematics?brand=${encodeURIComponent(schematic.brand || '')}`}
           className="card-cyber p-4 flex items-center gap-4 hover:border-cyber-yellow/50 transition-all block"
         >
           <div className="w-10 h-10 bg-cyber-dark border border-cyber-light/20 flex items-center justify-center flex-shrink-0">
