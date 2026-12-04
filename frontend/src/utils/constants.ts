@@ -24,6 +24,9 @@ export const PRODUCT_CATEGORIES = [
   { value: 'camera', label: 'Camera' },
   { value: 'printer', label: 'Printer' },
   { value: 'appliance', label: 'Appliance' },
+  { value: 'generator', label: 'Generator/Genset' },
+  { value: 'transfer_switch', label: 'Transfer Switch' },
+  { value: 'engine', label: 'Engine' },
   { value: 'other', label: 'Other' },
 ];
 
