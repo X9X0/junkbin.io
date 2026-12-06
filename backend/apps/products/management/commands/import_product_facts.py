@@ -40,7 +40,7 @@ from apps.products.models import Product, ProductLink
 from .import_board_bom import Command as Importer
 
 SOURCES = ('web search', 'firmware label', 'service manual')
-MARKERS = r'(?:Boards inside|Used in|Sold as|Also sold as|Mainboard sold as|OEM board for|Also called|[A-Za-z]+ [A-Za-z0-9/+ ]+ chipset|[Ss]ocket )'
+MARKERS = r'(?:Boards inside|Also inside|Used in|Sold as|Also sold as|Mainboard sold as|OEM board for|Also called|[A-Za-z]+ [A-Za-z0-9/+ ]+ chipset|[Ss]ocket )'
 
 
 def sentence_patterns(source):
@@ -103,19 +103,42 @@ def with_facts(description, source, sentence, notes=()):
     return (head + sentence + (' ' + tail.lstrip() if tail else '')).rstrip()
 
 
-def facts_sentence(boards, parts, used_in=(), aliases=(), notes=(), source='web search'):
+PLACEHOLDER = re.compile(r'(?<![A-Za-z0-9])X{3,}(?![A-Za-z0-9])')
+BOARDS_NAMED = re.compile(r'(Boards inside|Also inside): ([^.()]*)')
+
+
+def flat_code(code):
+    return re.sub(r'[^A-Z0-9]', '', code.upper())
+
+
+def boards_named(description, leading=False):
+    """The board codes the description's facts sentences name ('Boards inside: Compal LA-9941P, Quanta DA0BY1MB8E0' ->
+    ['LA-9941P', 'DA0BY1MB8E0']): the last word of each entry, the maker's name before it dropped. leading: only
+    those of a 'Boards inside' sentence (another source's 'Also inside' does not make this one's sentence the second)."""
+    return [entry.strip().split()[-1] for m in BOARDS_NAMED.finditer(description)
+            if not leading or m.group(1) == 'Boards inside' for entry in m.group(2).split(',') if entry.strip()]
+
+
+def facts_sentence(boards, parts, used_in=(), aliases=(), notes=(), source='web search', already=(), second=False):
     """notes: free sentences from spec pages ('OEM board for HP (HP name Leonite)', 'Intel 945P chipset, socket LGA 775,
     micro-ATX'); they come last, so the group starts with a known marker whenever it has one (a notes-only group
-    starts with the note, which sentence_patterns' bare form or the chipset/OEM markers find again)."""
+    starts with the note, which sentence_patterns' bare form or the chipset/OEM markers find again).
+    already: board codes another source's sentence in the description names (boards_named); they are not named
+    again. second: another source's sentence already says 'Boards inside', so this one's boards go under 'Also
+    inside:' and the description does not say it twice. A placeholder order number ('Dell part XXXXX', a listing's
+    blank) is no part."""
     bits = []
+    known = {flat_code(c) for c in already}
+    boards = [b for b in boards if flat_code(b['code']) not in known]
+    parts = [p for p in parts if not PLACEHOLDER.search(p)]
     if boards:
-        bits.append('Boards inside: ' + ', '.join(f"{b['maker']} {b['code']}" for b in boards))
+        bits.append(('Also inside: ' if second else 'Boards inside: ') + ', '.join(f"{b['maker']} {b['code']}" for b in boards))
     if aliases:
         bits.append('Also sold as: ' + ', '.join(aliases[:4]))
     if used_in:
         bits.append('Used in: ' + ', '.join(used_in[:8]))
     if parts:
-        bits.append(('Mainboard sold as ' if boards else 'Sold as ') + ', '.join(parts[:6]))
+        bits.append(('Mainboard sold as ' if boards or known else 'Sold as ') + ', '.join(parts[:6]))
     bits += [n[0].upper() + n[1:] for n in notes if n]
     return (' ' + '. '.join(bits) + f' ({source}).') if bits else ''
 
@@ -186,8 +209,10 @@ class Command(BaseCommand):
         source = f.get('source', 'web search')
         if source not in SOURCES:
             raise CommandError(f'unknown facts source {source!r}')
+        others = strip_facts(product.description, source)         # the other sources' sentences, which may name boards
         new_desc = with_facts(product.description, source,
-                              facts_sentence(boards, parts, used_in, f.get('aliases', []), f.get('notes', []), source),
+                              facts_sentence(boards, parts, used_in, f.get('aliases', []), f.get('notes', []), source,
+                                             already=boards_named(others), second=bool(boards_named(others, leading=True))),
                               f.get('notes', []))
         if new_desc != product.description:
             totals['descriptions_changed'] += 1
