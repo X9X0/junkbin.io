@@ -722,7 +722,7 @@ class Schematic(models.Model):
     def page_path(self):
         """Where the site shows this document: its product's page, or the library filtered to its brand."""
         if self.product_id:
-            return f'/products/{self.product.slug}'
+            return f'/products/{self.product_id}'
         from urllib.parse import quote
         return f'/schematics?brand={quote(self.brand)}'
 

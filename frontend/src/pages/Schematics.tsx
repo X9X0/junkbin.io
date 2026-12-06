@@ -426,7 +426,7 @@ export default function Schematics() {
                   {(schematic.product_name || schematic.brand) && (
                     <div className="text-xs font-mono text-gray-400 mb-1">
                       {schematic.product_name ? (
-                        <Link to={`/products/${schematic.product_slug || schematic.product}`} className="hover:text-cyber-cyan">
+                        <Link to={`/products/${schematic.product}`} className="hover:text-cyber-cyan">
                           {schematic.product_name}
                         </Link>
                       ) : (
@@ -486,7 +486,7 @@ export default function Schematics() {
                     )}
                     {schematic.product && (
                       <Link
-                        to={`/products/${schematic.product_slug || schematic.product}`}
+                        to={`/products/${schematic.product}`}
                         className="text-xs font-mono text-gray-500 hover:text-cyber-cyan transition-colors flex items-center gap-1"
                       >
                         <Cpu className="h-3.5 w-3.5" />

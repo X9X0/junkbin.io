@@ -859,7 +859,7 @@ class ProductViewSet(viewsets.ModelViewSet):
                 product.created_by, Notification.Category.PRODUCT_COMMENT,
                 title=f'New comment on "{product}" from {comment.author.username}',
                 body=comment.content[:200],
-                url=f'/products/{product.slug}',
+                url=f'/products/{product.pk}',
                 actor=comment.author,
             )
 
@@ -948,7 +948,7 @@ class ProductViewSet(viewsets.ModelViewSet):
                 product.created_by, Notification.Category.PRODUCT_REPAIR,
                 title=f'New repair report on "{product}" from {report.author.username}',
                 body=report.title,
-                url=f'/products/{product.slug}',
+                url=f'/products/{product.pk}',
                 actor=report.author,
             )
 
@@ -1129,7 +1129,7 @@ class ProductViewSet(viewsets.ModelViewSet):
                 f'{settings.FRONTEND_URL}/products/{product.pk}', True, reviewer_id=str(request.user.pk),
             )
             _notify_content_review(product.created_by, f'Your product "{product}"',
-                                    f'/products/{product.slug}', approved=True, actor=request.user)
+                                    f'/products/{product.pk}', approved=True, actor=request.user)
 
         return Response({'detail': 'Product approved.'})
 
@@ -1142,7 +1142,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'Product is not approved.'}, status=status.HTTP_400_BAD_REQUEST)
         from apps.users.points import take_back_bom_bonus
         take_back_bom_bonus(product)
-        undo_approval(product, product.created_by, f'Your product "{product}"', f'/products/{product.slug}', request)
+        undo_approval(product, product.created_by, f'Your product "{product}"', f'/products/{product.pk}', request)
         return Response({'detail': 'Product moved back to the queue.'})
 
     @action(detail=True, methods=['post'])
@@ -1557,7 +1557,7 @@ class FirmwareViewSet(viewsets.ModelViewSet):
                 f'{settings.FRONTEND_URL}/products/{firmware.product_id}', True, reviewer_id=str(request.user.pk),
             )
             _notify_content_review(firmware.uploaded_by, f'Your firmware "{firmware.title}"',
-                                    f'/products/{firmware.product.slug}', approved=True, actor=request.user)
+                                    f'/products/{firmware.product_id}', approved=True, actor=request.user)
 
         return Response({'detail': 'Firmware approved.'})
 
@@ -1568,7 +1568,7 @@ class FirmwareViewSet(viewsets.ModelViewSet):
         firmware = self.get_object()
         if not firmware.is_approved:
             return Response({'detail': 'Firmware is not approved.'}, status=status.HTTP_400_BAD_REQUEST)
-        undo_approval(firmware, firmware.uploaded_by, f'Your firmware "{firmware.title}"', f'/products/{firmware.product.slug}', request)
+        undo_approval(firmware, firmware.uploaded_by, f'Your firmware "{firmware.title}"', f'/products/{firmware.product_id}', request)
         return Response({'detail': 'Firmware moved back to the queue.'})
 
     @action(detail=True, methods=['post'])
@@ -1668,7 +1668,7 @@ class ComponentSuggestionViewSet(viewsets.ModelViewSet):
             )
             _notify_content_review(
                 credited_user, f'Your component suggestion "{suggestion.part_number}"',
-                f'/products/{suggestion.product.slug}', approved=True, actor=request.user)
+                f'/products/{suggestion.product_id}', approved=True, actor=request.user)
 
         suggestion_id = str(suggestion.id)
         suggestion.delete()
@@ -1735,7 +1735,7 @@ class ProductImageViewSet(viewsets.ReadOnlyModelViewSet):
                 f'{settings.FRONTEND_URL}/products/{image.product_id}', True, reviewer_id=str(request.user.pk),
             )
             _notify_content_review(image.uploaded_by, 'Your image',
-                                    f'/products/{image.product.slug}', approved=True, actor=request.user)
+                                    f'/products/{image.product_id}', approved=True, actor=request.user)
 
         return Response({'detail': 'Image approved.'})
 
@@ -1746,7 +1746,7 @@ class ProductImageViewSet(viewsets.ReadOnlyModelViewSet):
         image = self.get_object()
         if not image.is_approved:
             return Response({'detail': 'Image is not approved.'}, status=status.HTTP_400_BAD_REQUEST)
-        undo_approval(image, image.uploaded_by, 'Your image', f'/products/{image.product.slug}', request)
+        undo_approval(image, image.uploaded_by, 'Your image', f'/products/{image.product_id}', request)
         return Response({'detail': 'Image moved back to the queue.'})
 
     @action(detail=True, methods=['post'])
