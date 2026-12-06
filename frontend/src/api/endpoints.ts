@@ -305,8 +305,8 @@ export const products = {
     return response.data;
   },
 
-  reject: async (id: string, notes = ''): Promise<void> => {
-    await api.post(`/products/${id}/reject/`, { notes });
+  reject: async (id: string, notes = '', reason = ''): Promise<void> => {
+    await api.post(`/products/${id}/reject/`, { notes, reason });
   },
 
   pendingCounts: async (): Promise<{ products: number; schematics: number; firmware: number; recipes: number; images: number; component_images: number; datasheets: number; component_suggestions: number; product_requests: number }> => {
@@ -560,8 +560,8 @@ export const schematics = {
     return response.data;
   },
 
-  reject: async (id: string, notes = ''): Promise<void> => {
-    await api.post(`/schematics/${id}/reject/`, { notes });
+  reject: async (id: string, notes = '', reason = ''): Promise<void> => {
+    await api.post(`/schematics/${id}/reject/`, { notes, reason });
   },
 };
 
@@ -598,8 +598,8 @@ export const firmware = {
     return response.data;
   },
 
-  reject: async (id: string, notes = ''): Promise<void> => {
-    await api.post(`/firmware/${id}/reject/`, { notes });
+  reject: async (id: string, notes = '', reason = ''): Promise<void> => {
+    await api.post(`/firmware/${id}/reject/`, { notes, reason });
   },
 };
 

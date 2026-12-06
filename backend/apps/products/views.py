@@ -24,6 +24,7 @@ from .models import (
     Product, ProductImage, ProductComment, Schematic, Firmware,
     ComponentSuggestion, RepairReport, RepairReportVote,
 )
+from .rejections import record_rejection
 from .serializers import (
     ProductListSerializer,
     ProductDetailSerializer,
@@ -1161,6 +1162,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             _notify_content_review(product.created_by, f'Your product "{product}"',
                                     '/my-submissions', approved=False,
                                     notes=review_notes(request), actor=request.user)
+        record_rejection('product', product, request.data.get('reason'), review_notes(request), request.user)
         product.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1462,6 +1464,7 @@ class SchematicViewSet(viewsets.ModelViewSet):
             _notify_content_review(schematic.uploaded_by, f'Your schematic "{schematic.title}"',
                                     '/my-submissions', approved=False,
                                     notes=review_notes(request), actor=request.user)
+        record_rejection('schematic', schematic, request.data.get('reason'), review_notes(request), request.user)
         schematic.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1587,6 +1590,7 @@ class FirmwareViewSet(viewsets.ModelViewSet):
             _notify_content_review(firmware.uploaded_by, f'Your firmware "{firmware.title}"',
                                     '/my-submissions', approved=False,
                                     notes=review_notes(request), actor=request.user)
+        record_rejection('firmware', firmware, request.data.get('reason'), review_notes(request), request.user)
         firmware.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
