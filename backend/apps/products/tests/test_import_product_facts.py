@@ -167,11 +167,39 @@ def test_sources_keep_their_own_sentence(tmp_path):
     _run(tmp_path, web); _run(tmp_path, label)
     machine.refresh_from_db()
     assert machine.description == ('Dell Latitude E6430. Firmware. Boards inside: Compal LA-7781P (web search). '
-                                   'Boards inside: Compal LA-7782P (firmware label).')
+                                   'Also inside: Compal LA-7782P (firmware label).')
     assert 'descriptions changed 0' in _run(tmp_path, web)                      # the web sentence is already there
     assert 'descriptions changed 0' in _run(tmp_path, label)
     machine.refresh_from_db()
-    assert machine.description.count('Boards inside') == 2
+    assert machine.description.count('Boards inside') == 1
+
+
+def test_a_board_another_source_already_names_is_not_named_twice_and_placeholders_are_no_parts(tmp_path):
+    machine = Product.objects.create(manufacturer='Dell', model_number='XPS 15 9530', category='laptop',
+                                     import_source='norway-fw:x', description='Dell XPS 15 9530; mainboard LA-9941P.')
+    label = [{'product_id': str(machine.pk), 'boards': [{'maker': 'Compal', 'code': 'LA-9941P', 'n': 1}], 'parts': [],
+              'source': 'firmware label', 'evidence': 'the BIOS dump label'}]
+    web = [{'product_id': str(machine.pk), 'boards': [{'maker': 'Compal', 'code': 'LA-9941P', 'n': 5}, {'maker': 'Compal', 'code': 'LA-9942P', 'n': 2}],
+            'parts': ['Dell part XXXXX', 'Dell part GY0F9'], 'evidence': 'named in 5 parts listings found by web search'}]
+    _run(tmp_path, label); _run(tmp_path, web)
+    machine.refresh_from_db()
+    assert machine.description == ('Dell XPS 15 9530; mainboard LA-9941P. Boards inside: Compal LA-9941P (firmware label). '
+                                   'Also inside: Compal LA-9942P. Mainboard sold as Dell part GY0F9 (web search).')
+    assert 'descriptions changed 0' in _run(tmp_path, web)
+    # a description an earlier run left with two 'Boards inside' sentences is mended by the next run
+    machine.description = ('Dell XPS 15 9530; mainboard LA-9941P. Boards inside: Compal LA-9941P (firmware label). '
+                           'Boards inside: Compal LA-9941P, Compal LA-9942P. Mainboard sold as Dell part XXXXX, Dell part GY0F9 (web search).')
+    machine.save()
+    _run(tmp_path, web)
+    machine.refresh_from_db()
+    assert machine.description == ('Dell XPS 15 9530; mainboard LA-9941P. Boards inside: Compal LA-9941P (firmware label). '
+                                   'Also inside: Compal LA-9942P. Mainboard sold as Dell part GY0F9 (web search).')
+    # the web search names only the board the label already does: its sentence carries the parts alone
+    web[0]['boards'] = web[0]['boards'][:1]
+    _run(tmp_path, web)
+    machine.refresh_from_db()
+    assert machine.description == ('Dell XPS 15 9530; mainboard LA-9941P. Boards inside: Compal LA-9941P (firmware label). '
+                                   'Mainboard sold as Dell part GY0F9 (web search).')
 
 
 def test_notes_follow_the_marked_bits_and_old_orphan_notes_are_removed(tmp_path):
