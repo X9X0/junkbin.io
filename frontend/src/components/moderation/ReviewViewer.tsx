@@ -167,6 +167,8 @@ export default function ReviewViewer({
   // imports are credited to the account that ran them: no feedback to yourself
   const ownItem = !!submitter && submitter === user?.username;
   const reasons = rejectReasons[item.type];
+  // a rejected import's reason is kept (ImportRejection) so the nightly publish does not bring it back
+  const keepsReason = (type: PendingType) => type === 'image' || type === 'product' || type === 'schematic' || type === 'firmware';
   // 'Wrong category' on a product's photo or file fixes the listing instead of rejecting a good file
   const fixesCategory = (label: string) => label === 'Wrong category' && !!contextProductId(item);
   const addReason = (text: string) => {
@@ -249,7 +251,7 @@ export default function ReviewViewer({
           )}
           {rejecting ? (
             <div>
-              {(submitter && !ownItem) || item.type === 'image' ? (
+              {(submitter && !ownItem) || keepsReason(item.type) ? (
                 <>
                   {submitter && !ownItem ? (
                     <>
@@ -261,10 +263,16 @@ export default function ReviewViewer({
                         Sent by email and as a notification. Say what's wrong and what would make it acceptable.
                       </p>
                     </>
-                  ) : (
+                  ) : item.type === 'image' ? (
                     <p className="text-xs text-gray-500 mb-2">
                       Why? The reason teaches the photo search. A wrong picture it found is replaced by the next one it
                       found, if any; for a poor cut-out, try <span className="text-gray-300">Undo background removal</span> above instead.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-500 mb-2">
+                      Why? The reason is kept with the rejection: the nightly import will not bring this
+                      {item.type === 'product' ? ' listing' : ' file'} back, and the import lanes read it to do better.
+                      {item.type !== 'product' && ' The same file labelled for the right product is a new item and comes through.'}
                     </p>
                   )}
                   <div className="flex flex-wrap gap-1.5 mb-2">
@@ -300,7 +308,7 @@ export default function ReviewViewer({
                 <button onClick={() => submit(false)} disabled={decision.isPending}
                   className="btn-cyber btn-cyber-pink text-sm inline-flex items-center gap-1 disabled:opacity-50">
                   {decision.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
-                  {!submitter || ownItem ? 'Reject' : notes.trim() ? 'Reject and send feedback' : 'Reject without feedback'}
+                  {!submitter || ownItem ? (notes.trim() && keepsReason(item.type) ? 'Reject with reason' : 'Reject') : notes.trim() ? 'Reject and send feedback' : 'Reject without feedback'}
                 </button>
               </div>
             </div>

@@ -35,6 +35,7 @@ from django.db.models.functions import Coalesce
 
 from apps.components.models import Component, ComponentDatasheet, ProductComponent
 from apps.products.models import Firmware, ImportReview, Product, ProductImage, ProductLink, Schematic
+from apps.products.rejections import Rejected
 from apps.users.models import User
 
 from .export_content import MODELS, USER_FIELDS
@@ -134,6 +135,14 @@ class Command(BaseCommand):
         if unknown:
             self.notes.append(f'users not on this site (fields left empty): {", ".join(sorted(unknown))}')
         self.cmap, self.pmap, self.images, self.redescribed = {}, {}, set(), set()
+        self.rejected = Rejected()                           # what a moderator here threw out: it does not come back
+        self.skipped = set()
+        self.md5s = {}
+        if self.rejected:
+            with open(os.path.join(self.dir, 'files.tsv')) as fh:
+                for line in fh:
+                    name, _, md5 = line.rstrip('\n').split('\t')[:3]
+                    self.md5s[name] = md5
         self.load_components()
         self.load_products()
         self.load_children('products.ProductImage', ProductImage)
@@ -203,6 +212,10 @@ class Command(BaseCommand):
                         if changed:
                             self.redescribed.add(o.pk)
                     continue
+                if self.rejected.product(o):
+                    self.n['products skipped (rejected here)'] += 1
+                    self.skipped.add(o.pk)                   # and its files, parts list and links with it
+                    continue
                 same = Product.objects.filter(manufacturer=o.manufacturer, model_number=o.model_number,
                                               revision=o.revision, region=o.region).values_list('pk', flat=True).first()
                 if same:
@@ -236,7 +249,13 @@ class Command(BaseCommand):
                     if model is ProductImage:
                         self.images.add(o.pk)
                     continue
+                if o.product_id in self.skipped:
+                    self.n[f'{label} skipped (product rejected here)'] += 1
+                    continue
                 o.product_id = self.pmap.get(o.product_id, o.product_id)
+                if model is not ProductImage and self.rejected.file(label.split('.')[1].lower(), o, self.md5s.get(o.file.name, '')):
+                    self.n[f'{label} skipped (rejected here)'] += 1
+                    continue
                 self.map_users(o)
                 if model is ProductImage:
                     if o.is_primary and o.product_id in primaries:
@@ -274,6 +293,9 @@ class Command(BaseCommand):
             for o, _ in batch:
                 if o.pk in have:
                     self.n['placements already here'] += 1
+                    continue
+                if o.product_id in self.skipped:
+                    self.n['placements skipped (product rejected here)'] += 1
                     continue
                 o.product_id = self.pmap.get(o.product_id, o.product_id)
                 o.component_id = self.cmap.get(o.component_id, o.component_id)

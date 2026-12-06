@@ -1201,6 +1201,36 @@ class ProductLink(models.Model):
         return f'{self.part} {self.get_kind_display().lower()} {self.host}'
 
 
+class ImportRejection(models.Model):
+    """
+    A moderator's rejection of an imported product, document or firmware, kept after the row is deleted:
+    the nightly content publish (load_content) skips the same thing coming back from dev, and the import
+    lanes can read why. See apps.products.rejections for what 'the same thing' means.
+    """
+
+    class ItemType(models.TextChoices):
+        PRODUCT = 'product', _('Product')
+        SCHEMATIC = 'schematic', _('Document')
+        FIRMWARE = 'firmware', _('Firmware')
+
+    item_type = models.CharField(max_length=20, choices=ItemType.choices)
+    object_id = models.UUIDField(db_index=True)
+    key = models.CharField(max_length=300, db_index=True, help_text=_('What the row was: maker and model, or file md5 and place'))
+    md5 = models.CharField(max_length=32, blank=True, db_index=True)
+    title = models.CharField(max_length=300, blank=True)
+    reason = models.CharField(max_length=50, blank=True, help_text=_('The preset the moderator picked'))
+    notes = models.TextField(blank=True)
+    rejected_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                    blank=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.item_type} {self.title}: {self.reason or "rejected"}'
+
+
 class ImportReview(models.Model):
     """
     A person's verdict on one item of a bulk-import batch (a product or component the
