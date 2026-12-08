@@ -603,6 +603,7 @@ PRODUCT_CATEGORIES = [
     ('medical', 'Medical Device'),
     ('industrial', 'Industrial Equipment'),
     ('generator', 'Generator/Genset'),
+    ('alternator', 'Alternator/Generator End'),
     ('transfer_switch', 'Transfer Switch'),
     ('engine', 'Engine'),
     ('test_equipment', 'Test Equipment'),

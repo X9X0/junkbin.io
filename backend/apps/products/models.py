@@ -191,6 +191,7 @@ class Product(models.Model):
         help_text=_('Notes about the teardown process')
     )
     source_url = models.URLField(
+        max_length=500,
         blank=True,
         help_text=_('External source (e.g. wiki page) this documentation was derived from')
     )
@@ -665,6 +666,7 @@ class Schematic(models.Model):
         default=SourceType.COMMUNITY
     )
     source_url = models.URLField(
+        max_length=500,
         blank=True,
         help_text=_('URL where this schematic was obtained')
     )
@@ -827,6 +829,7 @@ class Firmware(models.Model):
         default=SourceType.DUMPED
     )
     source_url = models.URLField(
+        max_length=500,
         blank=True,
         help_text=_('URL where this firmware was obtained')
     )

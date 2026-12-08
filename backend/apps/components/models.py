@@ -79,10 +79,12 @@ class Component(models.Model):
 
     # External references
     datasheet_url = models.URLField(
+        max_length=500,
         blank=True,
         help_text=_('Link to datasheet')
     )
     octopart_url = models.URLField(
+        max_length=500,
         blank=True,
         help_text=_('Octopart listing URL')
     )
@@ -609,7 +611,7 @@ class ComponentDatasheet(models.Model):
     title        = models.CharField(max_length=300)
     version      = models.CharField(max_length=50, blank=True)
     source_type  = models.CharField(max_length=30, choices=SourceType.choices, default=SourceType.OFFICIAL)
-    source_url   = models.URLField(blank=True)
+    source_url   = models.URLField(max_length=500, blank=True)
     source_notes = models.TextField(blank=True)
     file_type    = models.CharField(max_length=10, blank=True)
     file_size    = models.PositiveIntegerField(null=True, blank=True)

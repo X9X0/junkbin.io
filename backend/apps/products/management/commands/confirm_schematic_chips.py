@@ -379,8 +379,9 @@ class Command(BaseCommand):
         if package and not target.package_type:
             target.package_type = package
             changed.append('package_type')
-        if verdict.get('datasheet_url') and not target.datasheet_url:
-            target.datasheet_url = verdict['datasheet_url']
+        url = verdict.get('datasheet_url') or ''
+        if url and not target.datasheet_url and len(url) <= Component._meta.get_field('datasheet_url').max_length:
+            target.datasheet_url = url
             changed.append('datasheet_url')
         if changed:
             target.save(update_fields=sorted(set(changed)))
