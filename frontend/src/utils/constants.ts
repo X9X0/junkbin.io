@@ -25,6 +25,7 @@ export const PRODUCT_CATEGORIES = [
   { value: 'printer', label: 'Printer' },
   { value: 'appliance', label: 'Appliance' },
   { value: 'generator', label: 'Generator/Genset' },
+  { value: 'alternator', label: 'Alternator/Generator End' },
   { value: 'transfer_switch', label: 'Transfer Switch' },
   { value: 'engine', label: 'Engine' },
   { value: 'other', label: 'Other' },
