@@ -1172,8 +1172,12 @@ class ProductViewSet(viewsets.ModelViewSet):
         from apps.recipes.models import Recipe
         from apps.components.models import ComponentImage, ComponentDatasheet, ProductRequest
 
+        pending = Product.objects.filter(is_approved=False)
         return Response({
-            'products': Product.objects.filter(is_approved=False).count(),
+            'products': pending.count(),
+            # the queue shows the first hundred products; a moderator picks a category to get at the rest
+            'product_categories': [{'category': r['category'], 'count': r['n']} for r in
+                                   pending.values('category').annotate(n=models.Count('id')).order_by('-n', 'category')],
             'schematics': Schematic.objects.filter(is_approved=False).count(),
             'firmware': Firmware.objects.filter(is_approved=False).count(),
             'recipes': Recipe.objects.filter(is_approved=False).count(),
