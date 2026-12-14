@@ -73,6 +73,10 @@ class Command(BaseCommand):
         parser.add_argument('--update-descriptions', action='store_true',
                             help="an imported product already here takes the export's description when it differs "
                                  "(a lane re-run with better web research); user-made products are never touched")
+        parser.add_argument('--update-rows', action='store_true',
+                            help="an imported product already here takes the export's category and subcategory unless a "
+                                 "moderator locked them, and an imported document not yet approved takes the export's title "
+                                 "(the exporting site's lane re-read the covers); user-made rows are never touched")
 
     def records(self, label):
         with open(os.path.join(self.dir, f'{label}.jsonl'), encoding='utf-8') as fh:
@@ -93,6 +97,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         self.dir = opts['dir']
         self.update_descriptions = opts['update_descriptions']
+        self.update_rows = opts['update_rows']
         self.retire_prefixes = opts['retire_links']
         for label in MODELS:
             if not os.path.exists(os.path.join(self.dir, f'{label}.jsonl')):
@@ -211,6 +216,7 @@ class Command(BaseCommand):
                         self.n['descriptions updated'] += changed
                         if changed:
                             self.redescribed.add(o.pk)
+                    self.recategorise(o, o.pk)
                     continue
                 if self.rejected.product(o):
                     self.n['products skipped (rejected here)'] += 1
@@ -221,6 +227,7 @@ class Command(BaseCommand):
                 if same:
                     self.pmap[o.pk] = same
                     self.n['products merged into an existing one'] += 1
+                    self.recategorise(o, same)
                     self.notes.append(f'product {o.manufacturer} {o.model_number} {o.revision} already here: '
                                       'its files and parts list go to that one')
                     continue
@@ -236,6 +243,14 @@ class Command(BaseCommand):
             Product.objects.bulk_create(new)
             self.n['products added'] += len(new)
 
+    def recategorise(self, o, target):
+        """The export's category for an imported product already here (its lane re-filed it: an alternator, a regulator,
+        an engine), unless a moderator locked the category here."""
+        if self.update_rows and o.import_source:
+            changed = Product.objects.filter(pk=target, import_source=o.import_source, category_locked=False).exclude(
+                category=o.category, subcategory=o.subcategory).update(category=o.category, subcategory=o.subcategory)
+            self.n['categories updated'] += changed
+
     def load_children(self, label, model):
         """Photos, schematics, firmware: keyed by product."""
         primaries = set(model.objects.filter(is_primary=True).values_list('product_id', flat=True)) \
@@ -248,6 +263,11 @@ class Command(BaseCommand):
                     self.n[f'{label} already here'] += 1
                     if model is ProductImage:
                         self.images.add(o.pk)
+                    elif self.update_rows and model is Schematic and o.source_notes:
+                        # the lane re-read the cover: 'tp6302' became the catalog's own title; an approved document keeps its
+                        # title (the moderator saw it)
+                        self.n['titles updated'] += Schematic.objects.filter(pk=o.pk, is_approved=False).exclude(
+                            title=o.title).update(title=o.title)
                     continue
                 if o.product_id in self.skipped:
                     self.n[f'{label} skipped (product rejected here)'] += 1
