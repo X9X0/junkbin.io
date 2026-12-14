@@ -57,8 +57,15 @@ def test_update_rows_follows_a_merged_product(tmp_path, settings):
     call_command('export_content', str(out))
     p.delete()
     older = Product.objects.create(manufacturer='Leroy-Somer', model_number='R438', category='alternator', subcategory='Alternator',
-                                   is_approved=False, import_source='generator-info:Leroy-Somer_R438')
-    call_command('load_content', str(out), '--allow-missing-files', '--update-rows', stdout=io.StringIO())
+                                   is_approved=False, import_source='generator-info:Leroy-Somer_R_438')   # the bundle's old name
+    other = Product.objects.create(manufacturer='Acme', model_number='Z9', category='generator', subcategory='Generator set',
+                                   is_approved=False, import_source='other-lane:Acme_Z9')
+    buf = io.StringIO()
+    call_command('load_content', str(out), '--allow-missing-files', '--update-rows', stdout=buf)
     older.refresh_from_db()
     assert (older.category, older.subcategory) == ('industrial', 'Voltage regulator')
-    assert Product.objects.count() == 1
+    assert older.import_source == 'generator-info:Leroy-Somer_R438'      # follows the lane's renamed bundle
+    assert 'import tags updated: 1' in buf.getvalue()
+    other.refresh_from_db()
+    assert other.import_source == 'other-lane:Acme_Z9'                   # another lane's row is not touched
+    assert Product.objects.count() == 2

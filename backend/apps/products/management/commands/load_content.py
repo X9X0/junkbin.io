@@ -245,9 +245,13 @@ class Command(BaseCommand):
 
     def recategorise(self, o, target):
         """The export's category for an imported product already here (its lane re-filed it: an alternator, a regulator,
-        an engine), unless a moderator locked the category here."""
+        an engine), unless a moderator locked the category here; and the export's import tag when the lane renamed its
+        bundle ('Ford_FORD_2700' became 'Ford_2700'), so the row keeps following the lane instead of looking orphaned."""
         if self.update_rows and o.import_source:
-            changed = Product.objects.filter(pk=target, import_source=o.import_source, category_locked=False).exclude(
+            lane = o.import_source.split(':', 1)[0] + ':'            # the same lane's row, whatever its bundle was called
+            mine = Product.objects.filter(pk=target, import_source__startswith=lane)
+            self.n['import tags updated'] += mine.exclude(import_source=o.import_source).update(import_source=o.import_source)
+            changed = mine.filter(category_locked=False).exclude(
                 category=o.category, subcategory=o.subcategory).update(category=o.category, subcategory=o.subcategory)
             self.n['categories updated'] += changed
 
