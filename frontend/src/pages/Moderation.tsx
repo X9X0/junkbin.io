@@ -5,11 +5,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Shield, AlertTriangle, Clock, CheckCircle, Eye, Users, Package, FileText, Wrench, ImageIcon, BookOpen, HardDrive, Sparkles, Check, X, History, ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { reports, reviews, products, schematics, firmware, componentSuggestions, recipes, productImages, componentImages, componentDatasheets } from '../api/endpoints';
-import type { Report, UserReview } from '../types';
+import type { ProductFilters, Report, UserReview } from '../types';
 import Pagination from '../components/Pagination';
 import ResolveReportModal from '../components/moderation/ResolveReportModal';
 import UserReviewPanel from '../components/moderation/UserReviewPanel';
 import { parseApiError } from '../utils/formErrors';
+import { PRODUCT_CATEGORIES } from '../utils/constants';
 import clsx from 'clsx';
 import ProductRequestsPanel from '../components/ProductRequestsPanel';
 import ImportReviewPanel from '../components/moderation/ImportReviewPanel';
@@ -501,6 +502,15 @@ function PendingContentTab() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [contentFilter, setContentFilter] = useState<ContentFilter>('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // the queue loads the first hundred pending products; ?category= reaches the ones behind them (and is a link to share)
+  const productCategory = searchParams.get('category') || '';
+  const setProductCategory = (category: string) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (category) next.set('category', category); else next.delete('category');
+    return next;
+  });
+  const categoryLabel = (value: string) => PRODUCT_CATEGORIES.find((c) => c.value === value)?.label || value;
   const [actionError, setActionError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ key: string; rejecting: boolean } | null>(null);
   // decided items leave the list at once; key -> its type and when it was decided
@@ -525,8 +535,8 @@ function PendingContentTab() {
   });
 
   const { data: pendingProducts, isLoading: loadingProducts } = useQuery({
-    queryKey: ['pendingProducts'],
-    queryFn: () => products.list({ is_approved: 'false' as any, page_size: 100 }),
+    queryKey: ['pendingProducts', productCategory],
+    queryFn: () => products.list({ is_approved: 'false', page_size: 100, ...(productCategory ? { category: productCategory } : {}) } as ProductFilters),
     enabled: contentFilter === 'all' || contentFilter === 'products',
   });
 
@@ -655,8 +665,12 @@ function PendingContentTab() {
   // the counts are refreshed now and then; take off what was decided since
   const decidedSinceCounts = [...decided.values()]
     .filter((d) => d.at > countsAt && (contentFilter === 'all' || contentFilter === countKeyOf[d.type])).length;
+  const productsPending = productCategory
+    ? counts?.product_categories?.find((c) => c.category === productCategory)?.count ?? 0
+    : counts?.products || 0;
   const pendingTotal = counts
-    ? countKeys.filter((k) => contentFilter === 'all' || contentFilter === k).reduce((sum, k) => sum + (counts[k] || 0), 0)
+    ? countKeys.filter((k) => contentFilter === 'all' || contentFilter === k)
+      .reduce((sum, k) => sum + (k === 'products' ? productsPending : counts[k] || 0), 0)
       - decidedSinceCounts
     : visible.length;
 
@@ -697,6 +711,33 @@ function PendingContentTab() {
           ))}
         </div>
       </div>
+
+      {/* Products by category: the list above holds the first hundred products, photos first; a category reaches the rest */}
+      {(contentFilter === 'all' || contentFilter === 'products') && counts?.product_categories && counts.product_categories.length > 1 && (
+        <div className="card-cyber p-4 mb-6">
+          <div className="font-mono text-xs text-gray-500 mb-2">
+            PRODUCTS BY CATEGORY
+            <span className="text-gray-600 ml-2 normal-case">the queue shows the first hundred products; pick a category to reach the rest</span>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {[{ category: '', count: counts.products }, ...counts.product_categories].map((c) => (
+              <button
+                key={c.category || 'all'}
+                onClick={() => setProductCategory(c.category)}
+                aria-pressed={productCategory === c.category}
+                className={clsx(
+                  'px-3 py-1.5 font-mono text-xs border transition-colors',
+                  productCategory === c.category
+                    ? 'border-cyber-cyan text-cyber-cyan bg-cyber-cyan/10'
+                    : 'border-cyber-light/30 text-gray-500 hover:text-gray-300'
+                )}
+              >
+                {(c.category ? categoryLabel(c.category) : 'All categories').toUpperCase()} ({c.count})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {actionError && (
         <div className="card-cyber border-cyber-pink/50 text-cyber-pink px-4 py-3 mb-6 text-sm font-mono">

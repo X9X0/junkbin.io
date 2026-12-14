@@ -41,6 +41,39 @@ describe('Moderation pending content', () => {
     sessionStorage.clear();
   });
 
+  it('a product category reaches the pending products behind the first hundred', async () => {
+    images = [];                       // only products in this queue
+    const productQueries: string[] = [];
+    const product = (n: number, category: string) => ({
+      id: `product-${n}`, manufacturer: 'Stamford', model_number: `UC${n}`, category, created_at: `2026-12-0${n}T00:00:00Z`,
+      is_approved: false, created_by: { id: 'u1', username: 'lane' },
+    });
+    server.use(
+      http.get(`${API_URL}/products/pending_counts/`, () => HttpResponse.json({
+        products: 3, product_categories: [{ category: 'laptop', count: 2 }, { category: 'alternator', count: 1 }],
+        schematics: 0, firmware: 0, recipes: 0, images: 0, component_images: 0, datasheets: 0, component_suggestions: 0, product_requests: 0,
+      })),
+      http.get(`${API_URL}/products/`, ({ request }) => {
+        const category = new URL(request.url).searchParams.get('category') || '';
+        productQueries.push(category);
+        const results = category === 'alternator' ? [product(3, 'alternator')] : [product(1, 'laptop'), product(2, 'laptop')];
+        return HttpResponse.json({ count: results.length, next: null, previous: null, results });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<Moderation />);
+    await screen.findByText('Stamford UC2');
+    expect(await screen.findByRole('button', { name: 'ALL CATEGORIES (3)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('2 of 3 pending items shown')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'ALTERNATOR/GENERATOR END (1)' }));
+    expect(await screen.findByText('Stamford UC3')).toBeInTheDocument();
+    expect(screen.queryByText('Stamford UC2')).not.toBeInTheDocument();
+    expect(productQueries).toContain('alternator');
+    expect(await screen.findByText('1 pending items')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ALTERNATOR/GENERATOR END (1)' })).toHaveAttribute('aria-pressed', 'true');
+  }, 15000);
+
   it('puts an approval made by mistake back in the queue', async () => {
     let undone: unknown = null;
     server.use(http.post(`${API_URL}/product-images/:id/unapprove/`, ({ params }) => {

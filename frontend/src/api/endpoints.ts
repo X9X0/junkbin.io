@@ -309,7 +309,7 @@ export const products = {
     await api.post(`/products/${id}/reject/`, { notes, reason });
   },
 
-  pendingCounts: async (): Promise<{ products: number; schematics: number; firmware: number; recipes: number; images: number; component_images: number; datasheets: number; component_suggestions: number; product_requests: number }> => {
+  pendingCounts: async (): Promise<{ products: number; product_categories?: { category: string; count: number }[]; schematics: number; firmware: number; recipes: number; images: number; component_images: number; datasheets: number; component_suggestions: number; product_requests: number }> => {
     const response = await api.get('/products/pending_counts/');
     return response.data;
   },
