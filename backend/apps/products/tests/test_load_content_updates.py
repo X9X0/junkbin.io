@@ -69,3 +69,28 @@ def test_update_rows_follows_a_merged_product(tmp_path, settings):
     other.refresh_from_db()
     assert other.import_source == 'other-lane:Acme_Z9'                   # another lane's row is not touched
     assert Product.objects.count() == 2
+
+
+def test_a_document_from_the_same_source_does_not_come_in_twice(tmp_path, settings):
+    """A lane re-run gives its product and documents new ids; the product merges by maker and model into the row here,
+    and a document already here from the same source URL is skipped rather than added a second time."""
+    settings.MEDIA_ROOT = str(tmp_path / 'media')
+    p = Product.objects.create(manufacturer='Stamford', model_number='UC224', category='alternator', subcategory='Alternator',
+                               is_approved=False, import_source='generator-info:Stamford_UC224')
+    Schematic.objects.create(product=p, brand='Stamford', title='UC224-274', schematic_type='service_manual',
+                             file=ContentFile(b'uc', name='uc.pdf'), source_url='https://generator-info.com/Stamford/UC224-274.pdf')
+    Schematic.objects.create(product=p, brand='Stamford', title='Wiring', schematic_type='wiring_diagram',
+                             file=ContentFile(b'w', name='w.pdf'), source_url='https://generator-info.com/Stamford/W-1.pdf')
+    out = tmp_path / 'export'
+    call_command('export_content', str(out))
+    Schematic.objects.all().delete()
+    p.delete()
+    older = Product.objects.create(manufacturer='Stamford', model_number='UC224', category='alternator', subcategory='Alternator',
+                                   is_approved=False, import_source='generator-info:Stamford_UC224')
+    Schematic.objects.create(product=older, brand='Stamford', title='UC224-274 (old copy)', schematic_type='service_manual',
+                             file=ContentFile(b'uc', name='uc-old.pdf'), source_url='https://generator-info.com/Stamford/UC224-274.pdf')
+    buf = io.StringIO()
+    call_command('load_content', str(out), '--allow-missing-files', stdout=buf)
+    assert Product.objects.count() == 1
+    assert sorted(Schematic.objects.values_list('title', flat=True)) == ['UC224-274 (old copy)', 'Wiring']
+    assert 'schematics already here (same source): 1' in buf.getvalue()
