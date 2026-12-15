@@ -280,6 +280,12 @@ class Command(BaseCommand):
                 if model is not ProductImage and self.rejected.file(label.split('.')[1].lower(), o, self.md5s.get(o.file.name, '')):
                     self.n[f'{label} skipped (rejected here)'] += 1
                     continue
+                if model is Schematic and o.source_url and Schematic.objects.filter(
+                        product_id=o.product_id, source_url=o.source_url).exists():
+                    # the same file from the same place is here under a new id: a lane re-run gave its product a new id
+                    # and the product merged into the one here, so its documents must not come in twice
+                    self.n['schematics already here (same source)'] += 1
+                    continue
                 self.map_users(o)
                 if model is ProductImage:
                     if o.is_primary and o.product_id in primaries:
