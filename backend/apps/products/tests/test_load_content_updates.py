@@ -94,3 +94,42 @@ def test_a_document_from_the_same_source_does_not_come_in_twice(tmp_path, settin
     assert Product.objects.count() == 1
     assert sorted(Schematic.objects.values_list('title', flat=True)) == ['UC224-274 (old copy)', 'Wiring']
     assert 'schematics already here (same source): 1' in buf.getvalue()
+
+
+def test_only_the_files_of_rows_the_load_adds_have_to_be_here(tmp_path, settings):
+    """The export lists every file the other site has; the publish copies only the files of rows this load adds (a dry
+    run names them with --needed-files). A file of a row skipped as already here may be missing; a file of a row the
+    load adds may not, and the load rolls back when one is."""
+    from django.core.management.base import CommandError
+    settings.MEDIA_ROOT = str(tmp_path / 'media')
+    p = Product.objects.create(manufacturer='Stamford', model_number='UC224', category='alternator', subcategory='Alternator',
+                               is_approved=False, import_source='generator-info:Stamford_UC224')
+    same = Schematic.objects.create(product=p, brand='Stamford', title='UC224-274', schematic_type='service_manual',
+                                    file=ContentFile(b'uc', name='uc.pdf'), source_url='https://generator-info.com/Stamford/UC224-274.pdf')
+    wiring = Schematic.objects.create(product=p, brand='Stamford', title='Wiring', schematic_type='wiring_diagram',
+                                      file=ContentFile(b'w', name='w.pdf'), source_url='https://generator-info.com/Stamford/W-1.pdf')
+    out = tmp_path / 'export'
+    call_command('export_content', str(out))
+    Schematic.objects.all().delete()
+    p.delete()
+    older = Product.objects.create(manufacturer='Stamford', model_number='UC224', category='alternator', subcategory='Alternator',
+                                   is_approved=False, import_source='generator-info:Stamford_UC224')
+    Schematic.objects.create(product=older, brand='Stamford', title='UC224-274 (old copy)', schematic_type='service_manual',
+                             file=ContentFile(b'uc', name='uc-old.pdf'), source_url='https://generator-info.com/Stamford/UC224-274.pdf')
+    media = tmp_path / 'media'
+    (media / same.file.name).unlink()                       # the other site's copy of a document already here: not needed
+    (media / wiring.file.name).unlink()                     # the one the load adds: needed
+    needed = tmp_path / 'needed.txt'
+    buf = io.StringIO()
+    call_command('load_content', str(out), '--dry-run', '--needed-files', str(needed), stdout=buf)
+    assert needed.read_text().split() == [wiring.file.name]
+    assert 'media: 2 of the listed files are not here' in buf.getvalue()
+    assert 'media needed: 1 of the 1 files this load adds rows for are not here' in buf.getvalue()
+    with pytest.raises(CommandError, match='1 of the files this load needs'):
+        call_command('load_content', str(out), stdout=io.StringIO())
+    assert Schematic.objects.count() == 1                   # rolled back
+    (media / wiring.file.name).write_bytes(b'w')
+    buf = io.StringIO()
+    call_command('load_content', str(out), stdout=buf)      # the unneeded file is still missing: fine
+    assert sorted(Schematic.objects.values_list('title', flat=True)) == ['UC224-274 (old copy)', 'Wiring']
+    assert 'media needed: 0 of the 1 files' in buf.getvalue()
