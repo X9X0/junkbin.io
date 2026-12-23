@@ -64,7 +64,12 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('dir')
         parser.add_argument('--dry-run', action='store_true')
-        parser.add_argument('--allow-missing-files', action='store_true')
+        parser.add_argument('--allow-missing-files', action='store_true',
+                            help='load even when a file a new row points to is not in media storage')
+        parser.add_argument('--needed-files', metavar='PATH',
+                            help='write the storage names of the files that rows this load adds point to, one per line '
+                                 '(a dry run tells the publish which of the export\'s files to copy here; files of rows '
+                                 'skipped as rejected or already here are not needed)')
         parser.add_argument('--restore-dates', action='store_true',
                             help='only put the exported dates back on rows an earlier load added')
         parser.add_argument('--retire-links', metavar='PREFIX', action='append', default=[],
@@ -104,10 +109,9 @@ class Command(BaseCommand):
                 raise CommandError(f'{label}.jsonl missing from {self.dir}')
         missing = self.missing_files()
         self.stdout.write(f'media: {missing} of the listed files are not here')
-        if missing and not (opts['dry_run'] or opts['allow_missing_files']):
-            raise CommandError('copy the media files first (or --allow-missing-files)')
         self.n = Counter()
         self.notes = []
+        self.needed, self.needed_missing = [], 0
         try:
             with transaction.atomic():
                 if not opts['restore_dates']:
@@ -116,10 +120,24 @@ class Command(BaseCommand):
                     self.rebuild()
                 self.restore_dates()
                 self.report()
+                if opts['needed_files']:
+                    with open(opts['needed_files'], 'w', encoding='utf-8') as fh:
+                        fh.writelines(f'{name}\n' for name in self.needed)
+                # only the files of rows this load adds have to be here: the export lists every file the other site
+                # has, and the ones for rows skipped (rejected here, already here) are never copied over
+                if self.needed_missing and not (opts['dry_run'] or opts['allow_missing_files']):
+                    raise CommandError(f'{self.needed_missing} of the files this load needs are not in media storage: '
+                                       'copy them first (or --allow-missing-files)')
                 if opts['dry_run']:
                     raise DryRun
         except DryRun:
             self.stdout.write('dry run: rolled back')
+
+    def need(self, name):
+        """A file a new row points to: it has to be in media storage (the publish copies these, and only these)."""
+        self.needed.append(name)
+        if not default_storage.exists(name):
+            self.needed_missing += 1
 
     def missing_files(self):
         missing = 0
@@ -293,6 +311,7 @@ class Command(BaseCommand):
                     elif o.is_primary:
                         primaries.add(o.product_id)
                     self.images.add(o.pk)
+                self.need(o.image.name if model is ProductImage else o.file.name)
                 new.append(o)
             model.objects.bulk_create(new)
             self.n[f'{label} added'] += len(new)
@@ -307,6 +326,7 @@ class Command(BaseCommand):
                     continue
                 o.pk = None
                 self.map_users(o)
+                self.need(o.file.name)
                 new.append(o)
             ComponentDatasheet.objects.bulk_create(new)
             self.n['datasheets added'] += len(new)
@@ -465,6 +485,7 @@ class Command(BaseCommand):
     def report(self):
         for k in sorted(self.n):
             self.stdout.write(f'  {k}: {self.n[k]}')
+        self.stdout.write(f'media needed: {self.needed_missing} of the {len(self.needed)} files this load adds rows for are not here')
         for note in self.notes[:50]:
             self.stdout.write(f'  note: {note}')
         if len(self.notes) > 50:
